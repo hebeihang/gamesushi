@@ -77,11 +77,11 @@ jobs:
 
       - name: Build static export
         run: yarn export
-    - name: Fix sitemap protocol to https
-      run: |
+      - name: Fix sitemap protocol to https
+        run: |
           for f in out/sitemap.xml out/robots.txt out/rss/feed.xml out/rss/atom.xml; do
             if [ -f "$f" ]; then sed -i 's|http://gamesushi.cn|https://gamesushi.cn|g' "$f"; fi
-      done
+          done
 
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3
