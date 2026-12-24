@@ -1,0 +1,85 @@
+name: Deploy gamesushi.cn to Cloudflare Pages
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-gamesushi-pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '22'
+  YARN_VERSION: '1.22.22'
+  BUILD_MODE: 'true'
+  EXPORT: 'true'
+  NEXT_PUBLIC_LINK: 'https://gamesushi.cn'
+  NOTION_PAGE_ID: ${{ secrets.NOTION_PAGE_ID }}
+  NEXT_PUBLIC_ANALYTICS_GOOGLE_ID: ${{ secrets.NEXT_PUBLIC_ANALYTICS_GOOGLE_ID }}
+  CLOUDFLARE_ACCOUNT_ID: '322b36eae298499680b5d5ff2fa604d7'
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: yarn
+
+      - name: Use Yarn 1
+        run: |
+          corepack enable
+          corepack prepare yarn@${{ env.YARN_VERSION }} --activate
+          yarn --version
+
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile
+
+      - name: Restore Notion article cache
+        uses: actions/cache@v4
+        with:
+          path: .next/cache/notion
+          key: notion-cache-${{ github.run_id }}
+          restore-keys: |
+            notion-cache-
+
+      - name: Prune stale catalog cache, keep article blocks
+        run: |
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+            const dir = path.join(".next", "cache", "notion", "data");
+            if (!fs.existsSync(dir)) { console.log("no cache dir yet"); process.exit(0); }
+            let kept = 0, removed = 0;
+            for (const name of fs.readdirSync(dir)) {
+              if (!name.endsWith(".json")) continue;
+              const file = path.join(dir, name);
+              let key = "";
+              try { key = JSON.parse(fs.readFileSync(file, "utf8")).key || ""; } catch {}
+              if (key.includes("page_block_")) { kept++; }
+              else { fs.rmSync(file, { force: true }); removed++; }
+            }
+            console.log(`article blocks kept: ${kept}, catalog entries removed: ${removed}`);
+          '
+
+      - name: Build static export
+        run: yarn export
+
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ env.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy out --project-name=gamesushi --branch=main
