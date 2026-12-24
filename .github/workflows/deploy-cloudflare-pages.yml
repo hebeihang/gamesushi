@@ -20,6 +20,7 @@ env:
   BUILD_MODE: 'true'
   EXPORT: 'true'
   NEXT_PUBLIC_LINK: 'https://gamesushi.cn'
+  EXPORT_CUSTOM_REDIRECTS: '/feed /rss/feed.xml 301;/feed.xml /rss/feed.xml 301;/rss.xml /rss/feed.xml 301;/atom.xml /rss/atom.xml 301'
   NOTION_PAGE_ID: ${{ secrets.NOTION_PAGE_ID }}
   NEXT_PUBLIC_ANALYTICS_GOOGLE_ID: ${{ secrets.NEXT_PUBLIC_ANALYTICS_GOOGLE_ID }}
   CLOUDFLARE_ACCOUNT_ID: '322b36eae298499680b5d5ff2fa604d7'
@@ -76,6 +77,11 @@ jobs:
 
       - name: Build static export
         run: yarn export
+    - name: Fix sitemap protocol to https
+      run: |
+          for f in out/sitemap.xml out/robots.txt out/rss/feed.xml out/rss/atom.xml; do
+            if [ -f "$f" ]; then sed -i 's|http://gamesushi.cn|https://gamesushi.cn|g' "$f"; fi
+      done
 
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3
